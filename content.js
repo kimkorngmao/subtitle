@@ -1,0 +1,167 @@
+function parseSRT(txt) {
+  return txt
+    .split(/\r?\n\r?\n/)
+    .map(b => b.match(/(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})\r?\n([\s\S]*)/))
+    .filter(Boolean)
+    .map(m => ({
+      start : toSeconds(m[1]),
+      end   : toSeconds(m[2]),
+      text  : m[3].replace(/\r?\n/g, ' ')
+    }));
+}
+
+function toSeconds(ts) {
+  const [h,m,s,ms] = ts.split(/[:,]/).map(Number);
+  return h*3600 + m*60 + s + ms/1000;
+}
+
+function findYouTubeVideo() {
+  // Try multiple selectors for YouTube video elements
+  const selectors = [
+    'video.html5-main-video',
+    '#movie_player video',
+    '.html5-main-video',
+    'video'
+  ];
+  
+  for (const selector of selectors) {
+    const video = document.querySelector(selector);
+    if (video) return video;
+  }
+  return null;
+}
+
+function findYouTubePlayerContainer() {
+  // Try to find the YouTube player container
+  const selectors = [
+    '#movie_player',
+    '.html5-video-player',
+    '.ytp-pause-overlay'
+  ];
+  
+  for (const selector of selectors) {
+    const container = document.querySelector(selector);
+    if (container) return container;
+  }
+  return null;
+}
+
+function injectCustomFont() {
+  // Check if font is already loaded
+  if (document.getElementById('custom-subtitle-font')) {
+    return;
+  }
+  
+  // Create and inject the font stylesheet
+  const fontLink = document.createElement('link');
+  fontLink.id = 'custom-subtitle-font';
+  fontLink.rel = 'stylesheet';
+  fontLink.href = 'https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,100..700;1,100..700&display=swap';
+  document.head.appendChild(fontLink);
+  
+  // Add a style element for additional font settings
+  const style = document.createElement('style');
+  style.id = 'custom-subtitle-styles';
+  style.textContent = `
+    .custom-subtitle-overlay {
+      font-family: 'Kantumruy Pro', 'Arial', 'Helvetica', sans-serif !important;
+      font-weight: 500 !important;
+      font-display: swap;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+window.injectSubtitles = function(srtText) {
+  const subs = parseSRT(srtText);
+  
+  // Check if we're on YouTube
+  const isYouTube = window.location.hostname.includes('youtube.com');
+  
+  let video, container;
+  
+  if (isYouTube) {
+    video = findYouTubeVideo();
+    container = findYouTubePlayerContainer();
+    
+    if (!video) {
+      alert('YouTube video not found. Please make sure you are on a YouTube video page.');
+      return;
+    }
+    
+    if (!container) {
+      container = video.parentElement;
+    }
+  } else {
+    video = document.querySelector('video');
+    container = video?.parentElement;
+  }
+  
+  if (!video) { 
+    alert('No video element found'); 
+    return; 
+  }
+
+  // Inject custom font
+  injectCustomFont();
+
+  // Remove existing subtitle overlay if present
+  const existingOverlay = document.getElementById('custom-subtitle-overlay');
+  if (existingOverlay) {
+    existingOverlay.remove();
+  }
+
+  const div = document.createElement('div');
+  div.id = 'custom-subtitle-overlay';
+  div.className = 'custom-subtitle-overlay';
+  
+  // Style the subtitle overlay with custom font
+  Object.assign(div.style, {
+    position : 'absolute',
+    bottom   : isYouTube ? '60px' : '8%', // Position above YouTube controls
+    left     : '50%',
+    transform: 'translateX(-50%)',
+    color    : '#fff',
+    background : 'rgba(0,0,0,0.8)',
+    padding  : '8px 16px',
+    fontSize : isYouTube ? '18px' : 'calc(14px + 0.5vw)',
+    pointerEvents : 'none',
+    zIndex   : 999999,
+    borderRadius: '4px',
+    textAlign: 'center',
+    maxWidth: '80%',
+    wordWrap: 'break-word',
+    fontFamily: "'Kantumruy Pro', 'Arial', 'Helvetica', sans-serif",
+    fontWeight: '600',
+    textShadow: '1px 1px 2px rgba(0,0,0,0.8)',
+    lineHeight: '1.4',
+    letterSpacing: '0.5px'
+  });
+  
+  // Ensure container has relative positioning
+  if (container && container.style.position !== 'relative') {
+    container.style.position = 'relative';
+  }
+  
+  container.appendChild(div);
+
+  // Add time update listener
+  const timeUpdateHandler = () => {
+    const t = video.currentTime;
+    const sub = subs.find(s => t >= s.start && t <= s.end);
+    div.textContent = sub ? sub.text : '';
+    
+    // Show/hide based on subtitle presence
+    div.style.display = sub ? 'block' : 'none';
+  };
+
+  video.addEventListener('timeupdate', timeUpdateHandler);
+  
+  // Also listen for seek events
+  video.addEventListener('seeked', timeUpdateHandler);
+  
+  // Initial call
+  timeUpdateHandler();
+  
+  console.log('Custom subtitles injected successfully with Kantumruy Pro font!');
+};
