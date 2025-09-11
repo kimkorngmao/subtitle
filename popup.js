@@ -111,11 +111,13 @@ function handleFileUpload(file) {
           const result = results[0].result;
           if (result.success) {
             showStatus('success', result.message);
+            showControlButtons();
           } else {
             showStatus('error', result.message);
           }
         } else {
           showStatus('success', 'Subtitles injected successfully!');
+          showControlButtons();
         }
       });
     });
@@ -128,10 +130,81 @@ function handleFileUpload(file) {
   reader.readAsText(file);
 }
 
+// Show control buttons after successful subtitle injection
+function showControlButtons() {
+  const controlButtons = document.getElementById('controlButtons');
+  controlButtons.style.display = 'block';
+}
+
+// Hide control buttons
+function hideControlButtons() {
+  const controlButtons = document.getElementById('controlButtons');
+  controlButtons.style.display = 'none';
+}
+
+// Handle deactivate subtitles
+function deactivateSubtitles() {
+  showStatus('loading', 'Deactivating subtitles...');
+  
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        if (window.deactivateSubtitles) {
+          window.deactivateSubtitles();
+          return { success: true, message: 'Subtitles deactivated successfully!' };
+        } else {
+          return { success: false, message: 'Extension not loaded on this page.' };
+        }
+      }
+    }, (results) => {
+      if (chrome.runtime.lastError) {
+        showStatus('error', 'Error: ' + chrome.runtime.lastError.message);
+      } else if (results && results[0] && results[0].result) {
+        const result = results[0].result;
+        if (result.success) {
+          showStatus('success', result.message);
+          hideControlButtons();
+        } else {
+          showStatus('error', result.message);
+        }
+      } else {
+        showStatus('success', 'Subtitles deactivated successfully!');
+        hideControlButtons();
+      }
+    });
+  });
+}
+
+// Check if subtitles are already active on the current tab
+function checkSubtitleStatus() {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        if (window.getSubtitleStatus) {
+          return window.getSubtitleStatus();
+        }
+        return { active: false, hasOverlay: false };
+      }
+    }, (results) => {
+      if (results && results[0] && results[0].result) {
+        const status = results[0].result;
+        if (status.active || status.hasOverlay) {
+          showControlButtons();
+        }
+      }
+    });
+  });
+}
+
 // Initialize the popup
 document.addEventListener('DOMContentLoaded', function() {
   // Setup drag and drop
   setupDragAndDrop();
+  
+  // Check if subtitles are already active
+  checkSubtitleStatus();
   
   // Handle file input change
   document.getElementById('srtFile').addEventListener('change', function() {
@@ -139,6 +212,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if (file) {
       handleFileUpload(file);
     }
+  });
+  
+  // Handle deactivate button click
+  document.getElementById('deactivateBtn').addEventListener('click', function() {
+    deactivateSubtitles();
   });
   
   // Add some visual feedback for the upload area

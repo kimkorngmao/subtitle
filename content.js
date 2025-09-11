@@ -72,6 +72,12 @@ function injectCustomFont() {
   document.head.appendChild(style);
 }
 
+// Global variables to store event handlers for cleanup
+let currentTimeUpdateHandler = null;
+let currentSeekHandler = null;
+let currentVideo = null;
+let subtitlesActive = false;
+
 window.injectSubtitles = function(srtText) {
   const subs = parseSRT(srtText);
   
@@ -102,6 +108,11 @@ window.injectSubtitles = function(srtText) {
     return; 
   }
 
+  // Clean up any existing subtitles first
+  if (window.deactivateSubtitles) {
+    window.deactivateSubtitles();
+  }
+
   // Inject custom font
   injectCustomFont();
 
@@ -115,10 +126,9 @@ window.injectSubtitles = function(srtText) {
   div.id = 'custom-subtitle-overlay';
   div.className = 'custom-subtitle-overlay';
   
-  // Style the subtitle overlay with custom font
   Object.assign(div.style, {
     position : 'absolute',
-    bottom   : isYouTube ? '60px' : '8%', // Position above YouTube controls
+    bottom   : isYouTube ? '60px' : '8%',
     left     : '50%',
     transform: 'translateX(-50%)',
     color    : '#fff',
@@ -147,6 +157,8 @@ window.injectSubtitles = function(srtText) {
 
   // Add time update listener
   const timeUpdateHandler = () => {
+    if (!subtitlesActive) return; // Stop processing if subtitles are deactivated
+    
     const t = video.currentTime;
     const sub = subs.find(s => t >= s.start && t <= s.end);
     div.textContent = sub ? sub.text : '';
@@ -155,13 +167,57 @@ window.injectSubtitles = function(srtText) {
     div.style.display = sub ? 'block' : 'none';
   };
 
+  const seekHandler = () => {
+    if (!subtitlesActive) return; // Stop processing if subtitles are deactivated
+    timeUpdateHandler();
+  };
+
+  // Store references for cleanup
+  currentTimeUpdateHandler = timeUpdateHandler;
+  currentSeekHandler = seekHandler;
+  currentVideo = video;
+  subtitlesActive = true;
+
   video.addEventListener('timeupdate', timeUpdateHandler);
-  
-  // Also listen for seek events
-  video.addEventListener('seeked', timeUpdateHandler);
+  video.addEventListener('seeked', seekHandler);
   
   // Initial call
   timeUpdateHandler();
   
   console.log('Custom subtitles injected successfully with Kantumruy Pro font!');
+};
+
+window.deactivateSubtitles = function() {
+  // Deactivate subtitle processing
+  subtitlesActive = false;
+  
+  // Remove subtitle overlay
+  const overlay = document.getElementById('custom-subtitle-overlay');
+  if (overlay) {
+    overlay.remove();
+  }
+  
+  // Remove event listeners
+  if (currentVideo && currentTimeUpdateHandler) {
+    currentVideo.removeEventListener('timeupdate', currentTimeUpdateHandler);
+  }
+  
+  if (currentVideo && currentSeekHandler) {
+    currentVideo.removeEventListener('seeked', currentSeekHandler);
+  }
+  
+  // Clear references
+  currentTimeUpdateHandler = null;
+  currentSeekHandler = null;
+  currentVideo = null;
+  
+  console.log('Custom subtitles deactivated successfully!');
+};
+
+// Function to check if subtitles are currently active
+window.getSubtitleStatus = function() {
+  return {
+    active: subtitlesActive,
+    hasOverlay: !!document.getElementById('custom-subtitle-overlay')
+  };
 };
